@@ -1,0 +1,460 @@
+from fastapi import FastAPI, HTTPException, Dependsfrom fastapi import FastAPI, HTTPException
+
+from fastapi.middleware.cors import CORSMiddlewarefrom fastapi.middleware.cors import CORSMiddleware
+
+from pydantic import BaseModelfrom pydantic import BaseModel
+
+from typing import List, Optional, Dictfrom typing import List, Optional, Dict
+
+from datetime import datetimefrom datetime import datetime
+
+from .agents.parser_agent import ParserAgentfrom .agents.parser_agent import ParserAgent
+
+from .agents.analyzer_agent import AnalyzerAgentfrom .agents.analyzer_agent import AnalyzerAgent
+
+from .agents.knowledge_agent import KnowledgeAgentfrom .agents.knowledge_agent import KnowledgeAgent
+
+from .agents.crawler_agent import CrawlerAgentfrom .agents.crawler_agent import CrawlerAgent
+
+from fastapi import Header, Requestfrom fastapi import Header, Request
+
+from .models.user import Userfrom .models.user import User
+
+from .schemas.user import UserCreate, UserLogin, UserProfilefrom .schemas.user import UserCreate, UserLogin, UserProfile
+
+from .utils.db import get_dbfrom .utils.db import get_db
+
+from .utils.auth import hash_password, verify_passwordfrom .utils.auth import hash_password, verify_password
+
+from sqlalchemy.orm import Sessionfrom sqlalchemy.orm import Session
+
+from fastapi import Depends
+
+app = FastAPI(
+
+    title="Wizraven API",app = FastAPI(
+
+    description="AI-powered network log analysis API",    title="Wizraven API",
+
+    version="0.1.0"    description="AI-powered network log analysis API",
+
+)    version="0.1.0"
+
+)
+
+# CORS middleware
+
+app.add_middleware(# CORS middleware must be added immediately after app creation
+
+    CORSMiddleware,app.add_middleware(
+
+    allow_origins=[    CORSMiddleware,
+
+        "http://localhost:3000",    allow_origins=[
+
+        "http://127.0.0.1:3000",        "http://localhost:3000",
+
+        "http://localhost:3001",        "http://127.0.0.1:3000",
+
+        "http://127.0.0.1:3001"        "http://localhost:3001",
+
+    ],        "http://127.0.0.1:3001"
+
+    allow_credentials=True,    ],
+
+    allow_methods=["*"],    allow_credentials=True,
+
+    allow_headers=["*"],    allow_methods=["*"],
+
+)    allow_headers=["*"],
+
+)
+
+# Initialize agents
+
+parser_agent = ParserAgent()# Initialize agents
+
+analyzer_agent = AnalyzerAgent()parser_agent = ParserAgent()
+
+knowledge_agent = KnowledgeAgent()analyzer_agent = AnalyzerAgent()
+
+crawler_agent = CrawlerAgent()knowledge_agent = KnowledgeAgent()
+
+crawler_agent = CrawlerAgent()
+
+@app.get("/")
+
+async def root():class Message(BaseModel):
+
+    return {"message": "Hello Wizraven!"}    content: str
+
+    context: Optional[Dict] = None
+
+@app.post("/api/register", response_model=UserProfile)
+
+async def register(user: UserCreate, db = Depends(get_db)):class AgentResponse(BaseModel):
+
+    try:    agent_type: str
+
+        print(f"Received registration request: {user.email}")    content: str
+
+            metadata: Optional[Dict] = None
+
+        if not user.username:
+
+            user.username = user.email.split('@')[0]
+
+        class KBAddRequest(BaseModel):
+
+        # Create user in Supabase Auth    text: str
+
+        auth_user = db.client.auth.sign_up({
+
+            "email": user.email,
+
+            "password": user.passwordclass KBSearchRequest(BaseModel):
+
+        })    query: str
+
+            k: Optional[int] = 3
+
+        if not auth_user or not auth_user.user:
+
+            raise HTTPException(status_code=400, detail="Failed to create authentication user")@app.get("/")
+
+        async def root():
+
+        # Create user profile    return {"message": "Hello Wizraven!"}
+
+        user_data = {
+
+            "id": auth_user.user.id,@app.post("/api/analyze")
+
+            "username": user.username,async def analyze_logs(message: Message, request: Request, x_cerebras_api_key: Optional[str] = Header(None)):
+
+            "email": user.email,    """Analyzer-only endpoint for the Cerebras-only MVP.
+
+            "created_at": datetime.utcnow().isoformat(),
+
+            "updated_at": datetime.utcnow().isoformat()    Body: { "text": "...", "context": [...] }
+
+        }    Header: X-Cerebras-Api-Key
+
+            """
+
+        try:    if not message or not message.content or not message.content.strip():
+
+            result = db.insert("users", user_data)        raise HTTPException(status_code=400, detail='Missing required field: text')
+
+            if not result:
+
+                raise HTTPException(status_code=500, detail="Failed to create user profile")    # Debug: log whether header or context provided an API key (mask value)
+
+                try:
+
+            db_user = result[0] if isinstance(result, list) else result        header_present = bool(x_cerebras_api_key)
+
+            print(f"User registered successfully: {db_user}")        ctx_key = None
+
+                    if message.context and isinstance(message.context, dict):
+
+            return UserProfile(            ctx_key = message.context.get('cerebras_api_key') or message.context.get('api_key')
+
+                id=db_user["id"],        # Mask key for logs
+
+                username=db_user["username"],        def _mask(k: Optional[str]) -> Optional[str]:
+
+                email=db_user["email"],            if not k:
+
+                created_at=db_user["created_at"],                return None
+
+                updated_at=db_user["updated_at"]            if len(k) <= 6:
+
+            )                return '***'
+
+        except Exception as e:            return k[:3] + '...' + k[-3:]
+
+            print(f"Error creating user profile: {str(e)}")        print(f"[DEBUG] X-Cerebras-Api-Key header present: {header_present}, header_mask={_mask(x_cerebras_api_key)}, context_has_key={bool(ctx_key)}, context_key_mask={_mask(ctx_key)}")
+
+            raise HTTPException(status_code=500, detail="Failed to create user profile")
+
+                except Exception:
+
+    except HTTPException:        pass
+
+        raise
+
+    except Exception as e:    # API key is optional - if not provided, use a fallback or demo mode
+
+        error_msg = str(e).lower()    if not x_cerebras_api_key:
+
+        if "already registered" in error_msg:        print("[INFO] No API key provided, continuing with demo/fallback mode")
+
+            raise HTTPException(status_code=400, detail="Email already registered")
+
+        print(f"Unexpected error in registration: {error_msg}")    try:
+
+        raise HTTPException(status_code=500, detail="Internal server error")        context = message.context if isinstance(message.context, list) else message.context or []
+
+        # Call the AnalyzerAgent's mixed input handler
+
+@app.post("/api/login")        out = await analyzer_agent.analyze_mixed_input(message.content, api_key=x_cerebras_api_key, context=context)
+
+async def login(user: UserLogin, db = Depends(get_db)):        return out
+
+    try:    except HTTPException:
+
+        response = db.client.auth.sign_in_with_password({        raise
+
+            "email": user.username,  # Using username field for email    except Exception as e:
+
+            "password": user.password        raise HTTPException(status_code=500, detail=str(e))
+
+        })
+
+        if not response or not response.user:@app.post("/api/query")
+
+            raise HTTPException(status_code=401, detail="Invalid credentials")async def query_knowledge_base(message: Message, request: Request, x_cerebras_api_key: Optional[str] = Header(None)) -> List[AgentResponse]:
+
+        return {"message": "Login successful", "user": response.user}    try:
+
+    except Exception as e:        if message.context is None:
+
+        print(f"Login error: {str(e)}")            message.context = {}
+
+        raise HTTPException(status_code=401, detail="Invalid credentials")        if x_cerebras_api_key:
+            message.context['cerebras_api_key'] = x_cerebras_api_key
+
+        # Query the knowledge base for relevant information (pass context)
+        kb_results = await knowledge_agent.query_knowledge_base(message.content, context=message.context)
+
+        kb_content = f"Found {len(kb_results)} relevant documents." if kb_results else "No relevant documents found."
+        responses = [
+            AgentResponse(
+                agent_type="knowledge",
+                content=kb_content,
+                metadata={"documents": kb_results}
+            )
+        ]
+
+        return responses
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post('/api/kb/add')
+async def kb_add(req: KBAddRequest, request: Request, x_cerebras_api_key: Optional[str] = Header(None)):
+    """Add a text to the knowledge base using the provided Cerebras API key."""
+    try:
+        api_key = x_cerebras_api_key
+        if not api_key:
+            print("[INFO] No API key provided for KB add, using demo mode")
+            api_key = "demo-key"
+
+        res = await knowledge_agent.add_to_kb(req.text, api_key=api_key)
+        return res
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post('/api/kb/search')
+async def kb_search(req: KBSearchRequest, request: Request, x_cerebras_api_key: Optional[str] = Header(None)):
+    """Search the knowledge base for a query using Cerebras embeddings and FAISS."""
+    try:
+        api_key = x_cerebras_api_key
+        if not api_key:
+            print("[INFO] No API key provided for KB search, using demo mode")
+            api_key = "demo-key"
+
+        results = await knowledge_agent.search_kb(req.query, api_key=api_key, k=req.k or 3)
+        return {"results": results}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/analyze/interactive")
+async def interactive_analysis(message: Message, request: Request, x_cerebras_api_key: Optional[str] = Header(None)) -> List[AgentResponse]:
+    """
+    Handle interactive analysis requests with context-aware responses.
+    """
+    try:
+        responses = []
+        # If the frontend passed the Cerebras key, attach it to context
+        if message.context is None:
+            message.context = {}
+        if x_cerebras_api_key:
+            message.context['cerebras_api_key'] = x_cerebras_api_key
+        context = message.context or {}
+
+        # If this is a follow-up question
+        if context.get("conversation_id"):
+            # Query knowledge base first
+            kb_results = await knowledge_agent.query_knowledge_base(
+                message.content, 
+                context=context
+            )
+            
+            if kb_results:
+                kb_content = f"Found {len(kb_results)} relevant documents."
+                responses.append(
+                    AgentResponse(
+                        agent_type="knowledge",
+                        content=kb_content,
+                        metadata={"documents": kb_results}
+                    )
+                )
+
+            # If it's a technical question, get analyzer's input
+            if any(keyword in message.content.lower() 
+                  for keyword in ["why", "how", "what's causing", "debug"]):
+                analysis = await analyzer_agent.analyze_logs(
+                    context.get("parsed_data", {}),
+                    focus_query=message.content,
+                    request_context=context
+                )
+                
+                analyzer_content = analysis.get('summary', "Here's my analysis of the logs.")
+                responses.append(
+                    AgentResponse(
+                        agent_type="analyzer",
+                        content=analyzer_content,
+                        metadata=analysis
+                    )
+                )
+
+        # If this is new log content
+        elif len(message.content.split('\n')) > 1:  # Heuristic for log content
+            # Start with parsing
+            parsed_data = await parser_agent.process_logs(message.content, context=context)
+            parser_content = f"Parsed {len(parsed_data.get('message', []))} messages. Patterns: {', '.join(parsed_data.get('patterns', [])) or 'none'}."
+            responses.append(
+                AgentResponse(
+                    agent_type="parser",
+                    content=parser_content,
+                    metadata=parsed_data
+                )
+            )
+
+            # Query knowledge base for related documents (if API key present)
+            kb_results = await knowledge_agent.query_knowledge_base(message.content, context=context)
+            if kb_results:
+                kb_content = f"Found {len(kb_results)} relevant documents."
+                responses.append(
+                    AgentResponse(
+                        agent_type="knowledge",
+                        content=kb_content,
+                        metadata={"documents": kb_results}
+                    )
+                )
+
+            # Then analyze
+            analysis = await analyzer_agent.analyze_logs(parsed_data, request_context=context)
+            analyzer_content = analysis.get('summary', "Here's my analysis of the logs.")
+            responses.append(
+                AgentResponse(
+                    agent_type="analyzer",
+                    content=analyzer_content,
+                    metadata=analysis
+                )
+            )
+
+        return responses
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/register", response_model=UserProfile)
+async def register(user: UserCreate, db = Depends(get_db)):
+    try:
+        # Log incoming request data
+        print(f"Received registration request: {user.email}")
+        
+        # Generate username from email if not provided
+        if not user.username:
+            user.username = user.email.split('@')[0]
+        
+        # First, create the auth user
+        auth_user = db.client.auth.sign_up({
+            "email": user.email,
+            "password": user.password
+        })
+        
+        if auth_user.user is None:
+            raise HTTPException(status_code=400, detail="Failed to create authentication user")
+        
+        # Create the user profile
+        user_data = {
+            "id": auth_user.user.id,  # Use the auth user's ID
+            "username": user.username,
+            "email": user.email,
+            "created_at": datetime.utcnow().isoformat(),
+            "updated_at": datetime.utcnow().isoformat()
+        }
+        
+        # Save the user profile to Supabase
+        result = db.insert("users", user_data)
+        if not result:
+            # If profile creation fails, we should handle this better
+            print(f"Failed to create user profile for {user.email}")
+            raise HTTPException(status_code=500, detail="Failed to create user profile")
+        
+        db_user = result[0] if isinstance(result, list) else result
+        print(f"User registered successfully: {db_user}")
+        
+        return UserProfile(
+            id=db_user["id"],
+            username=db_user["username"],
+            email=db_user["email"],
+            created_at=db_user["created_at"],
+            updated_at=db_user["updated_at"]
+        )
+    except Exception as e:
+        print(f"Error during registration: {str(e)}")
+        if "already registered" in str(e).lower():
+            raise HTTPException(status_code=400, detail="Email already exists")
+        raise HTTPException(status_code=500, detail=str(e))
+            
+        except Exception as e:
+            print(f"Error during registration: {str(e)}")
+            # Check if it's a duplicate email error from Supabase
+            if "already registered" in str(e).lower():
+                raise HTTPException(status_code=400, detail="Email already exists")
+            raise HTTPException(status_code=500, detail=str(e))
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Unexpected error in registration: {str(e)}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+            )
+            )
+            
+        except Exception as e:
+            print(f"Error during registration: {str(e)}")
+            # Check if it's a duplicate email error from Supabase
+            if "already registered" in str(e).lower():
+                raise HTTPException(status_code=400, detail="Email already exists")
+            raise
+        )
+    except Exception as e:
+        print(f"Error in /api/register: {e}")
+        raise HTTPException(status_code=500, detail="Internal Server Error")
+
+@app.post("/api/login")
+def login(user: UserLogin, db: Session = Depends(get_db)):
+    db_user = db.query(User).filter(User.username == user.username).first()
+    if not db_user or not verify_password(user.password, db_user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    # TODO: Generate JWT token and return
+    return {"message": "Login successful", "user_id": db_user.id}
+
+@app.get("/api/profile", response_model=UserProfile)
+def get_profile(user_id: int, db: Session = Depends(get_db)):
+    db_user = db.query(User).filter(User.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return db_user

@@ -126,7 +126,7 @@ export default function LogInput() {
       ro = new (window as any).ResizeObserver(() => {
         measureFormPadding()
       })
-      ro.observe(formRef.current)
+      ro!.observe(formRef.current)
     } else {
       // fallback
       const onResize = () => measureFormPadding()
@@ -460,7 +460,7 @@ export default function LogInput() {
 
         {/* Input Area */}
         <Box p={6} bg="gray.50" borderTop="1px solid" borderColor="gray.200" ref={formRef}>
-          <Box as="form" onSubmit={(e) => { e.preventDefault(); void handleSubmit(); }}>
+          <Box as="form" onSubmit={(e: React.FormEvent) => { e.preventDefault(); void handleSubmit(); }}>
             <VStack spacing={4}>
               <Box w="full" position="relative">
                 <Textarea 

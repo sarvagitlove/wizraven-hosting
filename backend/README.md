@@ -1,4 +1,16 @@
-Cerebras & LLM Provider notes
+# Backend Configuration
+
+## Environment Variables
+
+### Supabase Configuration
+
+The following Supabase environment variables are required:
+
+- `SUPABASE_URL`: Your Supabase project URL
+- `SUPABASE_API_KEY`: The anon/public key for client-side operations
+- `SUPABASE_SERVICE_ROLE_KEY`: The service role key for admin operations (required for user management)
+
+### LLM Provider Configuration
 
 This backend supports multiple LLM providers via `LLMClient`.
 

@@ -3,6 +3,7 @@ fastapi>=0.104.0
 uvicorn>=0.24.0
 pydantic>=2.6.1
 python-dotenv>=1.0.0
+supabase>=2.21.1
 
 # LLM and Vector Store
 cerebras-cloud-sdk>=1.0.0
@@ -23,3 +24,5 @@ pytest==7.4.2
 black==23.9.1
 flake8==6.1.0
 isort==5.12.0
+cryptography>=41.0.0
+pytest-asyncio>=0.22.0

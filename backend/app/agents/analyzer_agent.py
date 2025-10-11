@@ -7,9 +7,10 @@ import json
 class AnalyzerAgent(Agent):
     def __init__(self):
         super().__init__(name="analyzer_agent",
-                         system_message="""You are an expert network log analyzer agent.
-            Your role is to analyze network logs, identify patterns, detect anomalies,
-            and provide actionable insights and recommendations.""")
+                         system_message="""You are an expert networking engineer and assistant.
+            Your role is to help with networking questions, troubleshooting, configuration guidance,
+            and network log analysis. You can handle both general networking conversations 
+            and detailed log analysis equally well.""")
         # Do not create LLM client at init; create per-call so requests can
         # provide API key headers.
         self.llm_client = None
@@ -323,7 +324,12 @@ class AnalyzerAgent(Agent):
                 # If the logs LLM call already set llm_error/api_key_invalid, reuse that information
                 if client is not None:
                     qprompt = (
-                        "You are an expert networking engineer. Answer the following question concisely and provide steps if applicable:\n\n" + text
+                        "You are a friendly networking engineer assistant. The user has sent you a message. "
+                        "Respond naturally and helpfully. If it's a greeting, greet them back. "
+                        "If it's a technical question, provide clear guidance. "
+                        "If they need network troubleshooting or configuration help, offer specific steps. "
+                        "Be conversational and helpful.\n\n"
+                        f"User message: {text}"
                     )
                     try:
                         qa_text = await client.analyze_text(qprompt, merged_context)
